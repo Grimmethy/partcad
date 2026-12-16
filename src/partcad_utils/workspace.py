@@ -60,7 +60,28 @@ def workspace_hash(root_path: str) -> str:
 
 
 def workspaces_dir() -> str:
-    """The directory holding every workspace's daemon state on this machine."""
+    """The directory holding every workspace's daemon state on this machine.
+
+    Prefers ``PC_INTERNAL_STATE_DIR`` when set and non-empty (used by the
+    daemon to keep its state under a controlled directory rather than the
+    user's home). Falls back to ``~/.partcad/workspaces`` otherwise.
+
+    The ``config.yaml`` ``internalStateDir`` reader is a follow-up; this
+    patch only reads the environment variable that already reaches the daemon
+    in production (snap, container, CI).
+
+    If the resulting path would exceed the AF_UNIX ``sun_path`` limit
+    (~108 bytes on Linux, 104 on macOS) -- checked conservatively at 100
+    bytes to leave room for the ``<hash>/socket`` suffix -- the home path
+    is used instead, so a caller never has to handle ``OSError`` from a
+    bind that would fail.
+    """
+    state_dir = os.environ.get("PC_INTERNAL_STATE_DIR", "").strip()
+    if state_dir:
+        candidate = os.path.join(state_dir, "workspaces")
+        # Conservatively bounded: the caller appends <hash>/socket on top.
+        if len(candidate) <= 100:
+            return candidate
     return os.path.join(os.path.expanduser("~"), ".partcad", "workspaces")
 
 
