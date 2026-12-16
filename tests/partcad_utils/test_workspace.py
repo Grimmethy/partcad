@@ -125,6 +125,34 @@ def test_determine_root_path_from_a_file_uses_its_directory(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# workspaces_dir() -- PC_INTERNAL_STATE_DIR support
+# ---------------------------------------------------------------------------
+
+
+def test_workspaces_dir_uses_internal_state_dir(monkeypatch, tmp_path):
+    """When PC_INTERNAL_STATE_DIR is set, workspaces_dir() returns under it."""
+    monkeypatch.setenv("PC_INTERNAL_STATE_DIR", str(tmp_path))
+    assert workspace.workspaces_dir() == os.path.join(str(tmp_path), "workspaces")
+
+
+def test_workspaces_dir_falls_back_to_home_when_unset(monkeypatch, tmp_path):
+    """Without PC_INTERNAL_STATE_DIR, the home path is used."""
+    monkeypatch.delenv("PC_INTERNAL_STATE_DIR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert workspace.workspaces_dir() == os.path.join(str(tmp_path), ".partcad", "workspaces")
+
+
+def test_workspaces_dir_falls_back_when_path_too_long(monkeypatch, tmp_path):
+    """A state dir that would exceed the AF_UNIX limit falls back to home."""
+    # 110 chars of padding guarantees the join exceeds 100 bytes even before
+    # <hash>/socket is appended.
+    long_dir = str(tmp_path) + ("x" * 120)
+    monkeypatch.setenv("PC_INTERNAL_STATE_DIR", long_dir)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert workspace.workspaces_dir() == os.path.join(str(tmp_path), ".partcad", "workspaces")
+
+
+# ---------------------------------------------------------------------------
 # Liveness
 # ---------------------------------------------------------------------------
 
