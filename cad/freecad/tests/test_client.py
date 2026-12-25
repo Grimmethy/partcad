@@ -6,7 +6,6 @@
 """The JSON-RPC client, driven over in-memory streams."""
 
 import io
-import json
 
 import pytest
 from partcad_freecad.client import JsonRpcClient, ServiceError
@@ -133,4 +132,4 @@ def test_params_are_serialized_as_json():
     client.call("export.part", {"package": "//", "name": "cube", "params": {"width": 2.5}})
 
     body = _requests(outgoing)[0]
-    assert json.loads(json.dumps(body))["params"]["params"] == {"width": 2.5}
+    assert body["params"]["params"] == {"width": 2.5}
