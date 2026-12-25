@@ -93,13 +93,20 @@ function spelled(schema, found) {
     return found;
 }
 
-/** The dictionary's words, sorted: the schemas' in ``schemaDir`` and the ones above. */
-function dictionary(schemaDir = DEFAULT_SCHEMA_DIR) {
+/**
+ * The dictionary's words, sorted: the schemas' in ``schemaDir`` and the ones above.
+ * Async: the schema files are read without blocking the event loop. A missing or
+ * unreadable schema rejects with an error naming the file.
+ */
+async function dictionary(schemaDir = DEFAULT_SCHEMA_DIR) {
     const found = new Set(EXTRA);
-    for (const name of SCHEMAS) {
-        const schema = JSON.parse(fs.readFileSync(path.join(schemaDir, name), 'utf8'));
-        for (const text of spelled(schema, new Set())) {
-            pieces(text).forEach((piece) => found.add(piece));
+    const texts = await Promise.all(
+        SCHEMAS.map((name) => fs.promises.readFile(path.join(schemaDir, name), 'utf8')),
+    );
+    for (const text of texts) {
+        const schema = JSON.parse(text);
+        for (const spelledText of spelled(schema, new Set())) {
+            pieces(spelledText).forEach((piece) => found.add(piece));
         }
     }
     return [...found].sort();
@@ -117,6 +124,14 @@ function render(words) {
 
 module.exports = { dictionary, render, DICTIONARY };
 
+async function main() {
+    const words = await dictionary();
+    fs.writeFileSync(DICTIONARY, render(words));
+}
+
 if (require.main === module) {
-    fs.writeFileSync(DICTIONARY, render(dictionary()));
+    main().catch((error) => {
+        console.error(error);
+        process.exitCode = 1;
+    });
 }

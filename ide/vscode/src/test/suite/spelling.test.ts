@@ -49,12 +49,12 @@ async function flaggedWords(document: vscode.TextDocument, expected: string[], t
 }
 
 suite("PartCAD's spelling dictionary", () => {
-    test('the dictionary is what the schemas generate', () => {
+    test('the dictionary is what the schemas generate', async () => {
         const generate = require(path.join(extensionPath(), 'cspell', 'generate.js'));
         const shipped = fs.readFileSync(path.join(extensionPath(), 'cspell', 'partcad.txt'), 'utf8');
         assert.strictEqual(
             shipped.replace(/\r\n/g, '\n'),
-            generate.render(generate.dictionary()),
+            generate.render(await generate.dictionary()),
             'cspell/partcad.txt is out of date: run `npm run cspell-dictionary`',
         );
     });
