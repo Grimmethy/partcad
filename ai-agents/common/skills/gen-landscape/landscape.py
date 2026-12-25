@@ -75,6 +75,7 @@ landscape made from them could not be committed to a package.
 """
 
 import argparse
+import concurrent.futures
 import json
 import math
 import os
@@ -92,6 +93,8 @@ USER_AGENT = "partcad-landscape/1 (+https://github.com/partcad/partcad)"
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+# How many elevation tiles are asked for at once: a small number, as the server is a busy public one.
+TILE_WORKERS = 4
 OPENTOPODATA = "https://api.opentopodata.org/v1/{dataset}"
 OVERPASS = (
     "https://overpass-api.de/api/interpreter",
@@ -426,20 +429,39 @@ class Terrarium:
             (1.0 - math.log(math.tan(phi) + 1.0 / math.cos(phi)) / math.pi) / 2.0 * scale,
         )
 
-    def load(self, tx, ty):
-        key = (tx, ty)
-        if key in self.tiles:
-            return self.tiles[key]
-        path = os.path.join(cache_dir(), "terrarium", str(self.zoom), str(tx), "%d.png" % ty)
-        if os.path.isfile(path):
-            with open(path, "rb") as f:
-                data = f.read()
-        else:
+    def _path(self, tx, ty):
+        return os.path.join(cache_dir(), "terrarium", str(self.zoom), str(tx), "%d.png" % ty)
+
+    def _fetch(self, tx, ty):
+        """Make sure the tile is on disk (one blocking request if it is not); return its path."""
+        path = self._path(tx, ty)
+        if not os.path.isfile(path):
             data = http(TERRARIUM.format(z=self.zoom, x=tx, y=ty), what="elevation tile")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".part", "wb") as f:
                 f.write(data)
             os.replace(path + ".part", path)
+        return path
+
+    def prefetch(self, points):
+        """Fetch, TILE_WORKERS at a time, the tiles the samples at [(lat, lon)] need that are not on disk yet."""
+        needed = set()
+        for lat, lon in points:
+            px, py = self.pixel(lat, lon)
+            ix, iy = math.floor(px - 0.5), math.floor(py - 0.5)
+            for qx in (ix, ix + 1):
+                for qy in (iy, iy + 1):
+                    needed.add((int(qx // 256), int(qy // 256)))
+        missing = sorted(k for k in needed if k not in self.tiles and not os.path.isfile(self._path(*k)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=TILE_WORKERS) as pool:
+            list(pool.map(lambda k: self._fetch(*k), missing))
+
+    def load(self, tx, ty):
+        key = (tx, ty)
+        if key in self.tiles:
+            return self.tiles[key]
+        with open(self._fetch(tx, ty), "rb") as f:
+            data = f.read()
         _, _, channels, rows = png_rgb(data)
         heights = [
             [
@@ -942,6 +964,9 @@ def fetch(args):
         # Each pole is the mean of nine samples a third of the spacing apart,
         # so a pole stands for the ground around it rather than one pixel.
         step = spacing / 3.0
+        terrarium.prefetch(
+            [frame.geo(x + dx * step, y + dy * step) for x in xs for y in ys for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        )
         elevations = []
         for x in xs:
             column = []
