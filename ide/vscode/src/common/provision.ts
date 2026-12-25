@@ -240,6 +240,10 @@ const BUSY_RETRIES = 4;
  * into a slightly slower one, and must not turn a broken one into a hang.
  */
 async function whenNotBusy<T>(operation: () => Promise<T>): Promise<T> {
+    // Attempts are deliberately sequential: each retry depends on the outcome of
+    // the previous one (it only runs after a busy error, and is bounded by
+    // BUSY_RETRIES). Running them concurrently would not speed anything up and
+    // would race the same filesystem operation against itself.
     for (let attempt = 0; ; attempt++) {
         try {
             return await operation();
