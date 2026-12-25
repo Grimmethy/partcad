@@ -1236,6 +1236,8 @@ const CONNECT_RETRY_CODES = ['ENOENT', 'ECONNREFUSED', 'EBUSY', 'EAGAIN'];
  */
 async function connectEndpoint(endpoint: string): Promise<net.Socket> {
     const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+    // Intentionally sequential: each attempt depends on the previous failure,
+    // and the loop ends at the CONNECT_TIMEOUT_MS deadline.
     for (;;) {
         try {
             return await new Promise<net.Socket>((resolve, reject) => {
