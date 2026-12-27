@@ -118,6 +118,28 @@ def test_an_alias_is_built_by_building_what_it_points_at(ctx):
     assert names(asyncio.run(alias.get_subassemblies_async())) == [("//", "top")]
 
 
+def test_the_concurrent_cache_checks_give_the_sequential_mapping(ctx):
+    """The checks run together, but the mapping is what one at a time gives.
+
+    Keys are (kind, project_name, name), and a duplicate key keeps the first
+    entry that is not cached. The fixture places one instance three times, so
+    the duplicate is exercised here.
+    """
+    top = ctx._get_assembly(":top")
+
+    expected = {}
+    for sub in asyncio.run(top.get_subassemblies_async()):
+        key = (sub.kind, sub.project_name, sub.name)
+        if sub is top or key in expected:
+            continue
+        if asyncio.run(sub.is_cached_async(ctx)):
+            continue
+        expected[key] = sub
+
+    got = asyncio.run(top.get_uncached_subassemblies_async(ctx))
+    assert [(s.kind, s.project_name, s.name) for s in got] == list(expected.keys())
+
+
 def test_an_assembly_nobody_declared_places_nothing_of_its_own(ctx):
     """One put together in Python has no declaration to read links out of."""
     assembly = pc.Assembly({"name": "hand-made"})

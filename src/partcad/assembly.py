@@ -246,13 +246,16 @@ class Assembly(Shape):
         recursion is reported where it is built, not here.
         """
         found = {}
-        for sub in await self.get_subassemblies_async():
-            # The kind is part of what identifies one: a package may declare an
-            # assembly and a scene of one name, and they are two objects.
+        # The kind is part of what identifies one: a package may declare an
+        # assembly and a scene of one name, and they are two objects.
+        subs = [sub for sub in await self.get_subassemblies_async() if sub is not self]
+        # The cache checks are independent of one another, so they run together.
+        # Results are then walked in the original order, which keeps the rule
+        # that the first uncached entry for a key is the one kept.
+        cached = await asyncio.gather(*(sub.is_cached_async(ctx) for sub in subs))
+        for sub, is_cached in zip(subs, cached):
             key = (sub.kind, sub.project_name, sub.name)
-            if sub is self or key in found:
-                continue
-            if await sub.is_cached_async(ctx):
+            if key in found or is_cached:
                 continue
             found[key] = sub
         return list(found.values())
