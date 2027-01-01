@@ -157,6 +157,20 @@ def test_workspaces_dir_falls_back_when_path_too_long(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------
 
 
+def test_workspaces_dir_bounds_the_full_socket_path_not_just_the_directory(monkeypatch, tmp_path):
+    """The directory passes the 100-byte check, but <dir>/<hash>/socket does not."""
+    home = str(tmp_path)
+    k = 78 - len(home)
+    assert k >= 0
+    state_dir = home + "/" + "s" * k
+    candidate = os.path.join(state_dir, "workspaces")
+    assert len(candidate) == 90
+    assert len(os.path.join(candidate, "0" * 16, "socket")) > 100
+    monkeypatch.setenv("PC_INTERNAL_STATE_DIR", state_dir)
+    monkeypatch.setenv("HOME", home)
+    assert workspace.workspaces_dir() == os.path.join(home, ".partcad", "workspaces")
+
+
 def test_is_alive_false_when_socket_absent(tmp_path):
     assert workspace.is_alive(str(tmp_path / "nope")) is False
 

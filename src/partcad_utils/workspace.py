@@ -71,16 +71,19 @@ def workspaces_dir() -> str:
     in production (snap, container, CI).
 
     If the resulting path would exceed the AF_UNIX ``sun_path`` limit
-    (~108 bytes on Linux, 104 on macOS) -- checked conservatively at 100
-    bytes to leave room for the ``<hash>/socket`` suffix -- the home path
+    (~108 bytes on Linux, 104 on macOS) -- checked at 100 bytes on the full
+    ``<dir>/<hash>/socket`` path -- the home path
     is used instead, so a caller never has to handle ``OSError`` from a
     bind that would fail.
     """
     state_dir = os.environ.get("PC_INTERNAL_STATE_DIR", "").strip()
     if state_dir:
         candidate = os.path.join(state_dir, "workspaces")
-        # Conservatively bounded: the caller appends <hash>/socket on top.
-        if len(candidate) <= 100:
+        # Bound the full socket path a daemon binds, <dir>/<hash>/socket with a
+        # 16-char hash, not just the directory: a state dir that passes the
+        # directory check alone can still produce a path over the AF_UNIX limit.
+        probe = os.path.join(candidate, "0" * 16, "socket")
+        if len(probe.encode("utf-8")) <= 100:
             return candidate
     return os.path.join(os.path.expanduser("~"), ".partcad", "workspaces")
 
